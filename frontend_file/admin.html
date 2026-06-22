@@ -1,0 +1,455 @@
+<!DOCTYPE html>
+<html>
+<head>
+<title>Admin Dashboard</title>
+<meta charset="utf-8">
+<style>
+body{margin:0;font-family:Arial;background:#f4f6f8}
+.sidebar{
+  width:230px;height:100vh;background:#1f2937;color:#fff;position:fixed
+}
+.sidebar h2{text-align:center;padding:15px;margin:0}
+.sidebar button{
+  width:100%;padding:12px;border:none;background:none;
+  color:#fff;text-align:left;cursor:pointer
+}
+.sidebar button:hover{background:#374151}
+
+.topbar{
+  margin-left:230px;background:#fff;padding:12px 20px;
+  display:flex;justify-content:space-between;
+  box-shadow:0 2px 5px #ccc
+}
+.main{margin-left:230px;padding:20px}
+
+.card{
+  background:#fff;padding:15px;border-radius:8px;margin-bottom:15px
+}
+
+table{width:100%;border-collapse:collapse}
+th,td{padding:10px;border-bottom:1px solid #ddd}
+th{background:#eee;text-align:left}
+
+input{
+  width:100%;padding:8px;margin-bottom:8px
+}
+button{
+  padding:6px 10px;border:none;border-radius:4px;
+  cursor:pointer;background:#2563eb;color:#fff
+}
+button.red{
+background:#dc2626;
+}
+button.gray{background:#6b7280}
+
+.user-box{display:grid;grid-template-columns:1fr 2fr;gap:20px}
+video{width:100%;border-radius:8px;margin-top:10px}
+img.thumb{width:200px;border-radius:6px;margin-bottom:10px}
+table video{
+  border-radius:6px;
+}
+td small{
+  color:#6b7280;
+}
+
+</style>
+</head>
+<body>
+<div class="sidebar">
+  <h2>Admin Panel</h2>
+  <button onclick="loadUsers()"> User Management</button>
+  <button onclick="loadVideoUsers()"> User Videos</button>
+  <button onclick="loadUserDetails()"> User Details</button>
+  <button onclick="loadMemberships()"> Memberships</button>
+  <button onclick="logout()"> Logout</button>
+</div>
+
+<div class="topbar">
+  <b>Admin Dashboard</b>
+</div>
+
+<div class="main" id="content"></div>
+
+<script>
+const API = "http://127.0.0.1:8000/api";
+const BASE_URL = "http://127.0.0.1:8000";
+const token = localStorage.getItem("token");
+if(!token) location.href="login.html";
+
+const headers = {
+  "Authorization":"Bearer "+token,
+  "Content-Type":"application/json"
+};
+
+function logout(){
+  localStorage.clear();
+  location.href="login.html";
+}
+
+async function loadUsers(){
+  const r = await fetch(`${API}/users/`,{headers});
+  const users = await r.json();
+
+  let html = `<div class="card">
+    <h3>Users</h3>
+    <input
+  type="text"
+  id="userSearchphone"
+  placeholder="Search user by ID or username or phone no."
+  onkeyup="filterUsersmange()"
+>
+
+    <button onclick="showCreateUser()">+ New User</button>
+    <table id="userTablesphone">
+      <tr>
+        <th>ID</th>
+        <th>Username</th>
+        <th>Email</th>
+        <th>Phone</th>
+        <th>Action</th>
+      </tr>`;
+
+  for(let u of users){
+    html+=`
+      <tr>
+        <td>${u.id}</td>
+        <td>${u.username}</td>
+        <td>${u.email}</td>
+        <td>${u.phone || "-"}</td>
+        <td>
+          <button onclick="editUser(${u.id})">Edit</button>
+          <button class="red" onclick="deleteUser(${u.id})">Delete</button>
+        </td>
+      </tr>`;
+  }
+
+  html+=`</table></div>`;
+  content.innerHTML = html;
+}
+
+function showCreateUser(){
+  content.innerHTML=`
+  <div class="card">
+    <h3>Create User</h3>
+    <input id="name" placeholder="Name">
+    <input id="username" placeholder="Username">
+    <input id="email" placeholder="Email">
+    <input id="phone" placeholder="Phone">
+    <input id="password" placeholder="Password">
+    <button onclick="createUser()">Create</button>
+    <button class="gray" onclick="loadUsers()">Cancel</button>
+  </div>`;
+}
+
+async function createUser(){
+  await fetch(`${API}/users/create/`,{
+    method:"POST",
+    headers,
+    body:JSON.stringify({
+      name:name.value,
+      username:username.value,
+      email:email.value,
+      phone:phone.value,
+      password:password.value
+    })
+  });
+  loadUsers();
+}
+
+async function editUser(id){
+  const r = await fetch(`${API}/users/${id}/`,{headers});
+  const u = await r.json();
+
+  content.innerHTML=`
+  <div class="card">
+    <h3>Edit User</h3>
+    <input id="name" value="${u.name}">
+    <input id="username" value="${u.username}">
+    <input id="email" value="${u.email}">
+    <input id="phone" value="${u.phone}">
+    <input id="password" placeholder="New Password (optional)">
+    <button onclick="updateUser(${id})">Update</button>
+    <button class="gray" onclick="loadUsers()">Cancel</button>
+  </div>`;
+}
+
+async function updateUser(id){
+  await fetch(`${API}/users/update/${id}/`,{
+    method:"PUT",
+    headers,
+    body:JSON.stringify({
+      name:name.value,
+      username:username.value,
+      email:email.value,
+      phone:phone.value,
+      password:password.value
+    })
+  });
+  loadUsers();
+}
+
+async function deleteUser(id){
+  if(!confirm("Delete user?")) return;
+  await fetch(`${API}/users/delete/${id}/`,{
+    method:"DELETE",
+    headers
+  });
+  loadUsers();
+}
+
+async function loadVideoUsers(){
+  const r = await fetch(`${API}/users/`,{headers});
+  const users = await r.json();
+
+  let html=`<div class="card"><h3>Select User</h3><table id="userTable">
+    <input
+  type="text"
+  id="userSearch"
+  placeholder="Search user by ID or username"
+  onkeyup="filterUsers()"
+>
+
+    <tr><th>ID</th><th>Username</th><th>Action</th></tr>`;
+  users.forEach(u=>{
+    html+=`
+      <tr>
+        <td>${u.id}</td>
+        <td>${u.username}</td>
+        <td><button onclick="userVideos(${u.id})">View Videos</button></td>
+      </tr>`;
+  });
+  html+=`</table></div>`;
+  content.innerHTML=html;
+}
+
+async function userVideos(id){
+  const r = await fetch(`${API}/videos/admin/user/${id}/videos/`,{headers});
+  const videos = await r.json();
+
+  let html = `
+  <div class="card">
+    <h3>User Videos</h3>
+
+    <table>
+      <tr>
+        <th>Thumbnail</th>
+        <th>Title/description</th>
+        <th>Video</th>
+        <th>Stats</th>
+        <th>Action</th>
+      </tr>
+  `;
+  videos.forEach(v=>{
+    html += `
+      <tr>
+        <td>
+          ${v.thumbnail
+            ? `<img class="thumb" src="${BASE_URL}${v.thumbnail}">`
+            : `-`
+          }
+        </td>
+
+        <td>
+          <b>${v.title}</b><br>
+          <small>${v.description || ""}</small>
+        </td>
+
+        <td>
+          <video width="220" controls src="${BASE_URL}${v.video}"></video>
+        </td>
+
+        <td>
+          👍 ${v.likes}<br>
+          👎 ${v.dislikes}<br>
+          👁 ${v.views}
+        </td>
+
+        <td>
+          <button class="red" onclick="deleteVideo(${v.id})">
+            Delete Video
+          </button>
+        </td>
+      </tr>
+    `;
+  });
+
+  html += `</table></div>`;
+  content.innerHTML = html;
+}
+
+async function deleteVideo(id){
+  if(!confirm("Delete video?")) return;
+  await fetch(`${API}/videos/admin/video/${id}/delete/`,{
+    method:"DELETE",
+    headers
+  });
+  alert("Video deleted");
+}
+
+async function deleteComment(id){
+  await fetch(`${API}/videos/admin/comment/${id}/delete/`,{
+    method:"DELETE",
+    headers
+  });
+  alert("Comment deleted");
+}
+
+async function loadUserDetails(){
+  const r = await fetch(`${API}/users/`,{headers});
+  const users = await r.json();
+
+  let html=`<div class="card">
+    <h3>Select User</h3>
+    <input
+    type="text"
+    id="userSearch"
+    placeholder="Search by User ID or Username"
+    onkeyup="filterUsers()"
+  >
+    <table id="userTable">
+      <tr><th>ID</th><th>Username</th><th>Action</th></tr>`;
+
+  users.forEach(u=>{
+    html+=`
+      <tr>
+        <td>${u.id}</td>
+        <td>${u.username}</td>
+        <td>
+          <button onclick="showUserDetails(${u.id})">
+            View Details
+          </button>
+        </td>
+      </tr>`;
+  });
+
+  html+=`</table></div>`;
+  content.innerHTML=html;
+}
+
+async function showUserDetails(id){
+  const r = await fetch(
+    `${API}/videos/admin/user/${id}/totals/`,
+    {headers}
+  );
+  const d = await r.json();
+  const r2 = await fetch(
+    `${API}/videos/admin/user/${id}/memberships/`,
+    { headers }
+  );
+  const m = await r2.json();
+
+  content.innerHTML=`
+    <div class="card">
+      <h3>User Details</h3>
+
+      <p><b>Username:</b> ${d.username}</p>
+      <p>📹 Total Videos: <b>${d.total_videos}</b></p>
+      <p>👍 Total Likes: <b>${d.total_likes}</b></p>
+      <p>👎 Total Dislikes: <b>${d.total_dislikes}</b></p>
+      <p>💬 Total Comments: <b>${d.total_comments}</b></p>
+      <p>🔔 Total Subscribers: <b>${d.total_subscribers}</b></p>
+      <hr>
+
+      <h4>👥 Memberships (${m.memberships.length})</h4>
+      ${
+        m.memberships.length === 0
+        ? `<p>No memberships</p>`
+        : `
+          <table>
+            <tr>
+              <th>Channel</th>
+              <th>Status</th>
+              <th>Joined</th>
+            </tr>
+            ${m.memberships.map(mem => `
+              <tr>
+                <td><b>${mem.channel}</b></td>
+                <td style="color:${mem.status==="Paid"?"green":"orange"}">
+                  ${mem.status}
+                </td>
+                <td>${mem.joined_at}</td>
+              </tr>
+            `).join("")}
+          </table>
+        `
+      }
+        <br>
+      <button class="gray" onclick="loadUserDetails()">Back</button>
+    </div>
+  `;
+}
+
+async function loadMemberships(){
+  const r1 = await fetch(`${API}/videos/admin/memberships/overview/`,{headers});
+  const overview = await r1.json();
+
+  const r2 = await fetch(`${API}/videos/admin/memberships/`,{headers});
+  const list = await r2.json();
+
+  let html = `
+  <div class="card">
+    <h3>Membership Overview</h3>
+    <p>✅ Active Members: <b>${overview.total_active_members}</b></p>
+    <p>⏳ Pending Payments: <b>${overview.pending_payments}</b></p>
+  </div>
+
+  <div class="card">
+    <h3>All Memberships</h3>
+    <table>
+      <tr>
+        <th>User</th>
+        <th>Channel</th>
+        <th>Status</th>
+        <th>Joined At</th>
+        <th>Order ID</th>
+      </tr>
+  `;
+
+  list.forEach(m=>{
+    html+=`
+      <tr>
+        <td>${m.member}</td>
+        <td>${m.channel}</td>
+        <td>${m.status}</td>
+        <td>${new Date(m.joined_at).toLocaleString()}</td>
+        <td>${m.order_id || "-"}</td>
+      </tr>
+    `;
+  });
+  html += `</table></div>`;
+  content.innerHTML = html;
+}
+
+function filterUsers(){
+  const val = document.getElementById("userSearch").value.toLowerCase();
+  const rows = document.querySelectorAll("#userTable tr");
+
+  rows.forEach((row, i) => {
+    if(i === 0) return;
+
+    const id = row.children[0].innerText.toLowerCase();
+    const name = row.children[1].innerText.toLowerCase();
+
+    row.style.display =
+      id.includes(val) || name.includes(val) ? "" : "none";
+  });
+}
+
+function filterUsersmange(){
+  const val = document.getElementById("userSearchphone").value.toLowerCase();
+  const rows = document.querySelectorAll("#userTablesphone tr");
+
+  rows.forEach((row, i) => {
+    if(i === 0) return;
+
+    const id = row.children[0].innerText.toLowerCase();
+    const name = row.children[1].innerText.toLowerCase();
+    const phone = row.children[3].innerText.toLowerCase();
+
+    row.style.display =
+      id.includes(val) || name.includes(val) || phone.includes(val) ? "" : "none";
+  });
+}
+</script>
+</body>
+</html>

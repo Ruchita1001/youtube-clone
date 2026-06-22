@@ -1,0 +1,404 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Watch Video</title>
+
+<link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet">
+
+<style>
+body{ background:#f9f9f9; }
+.navbar-brand{ font-weight:bold; color:#0d6efd!important; }
+
+.video-wrapper{ max-width:900px; margin:auto; }
+#mainVideo{ width:100%; height:420px; background:black; border-radius:12px; }
+
+.action-bar button{ border-radius:20px; }
+
+.comment-box{
+    background:#fff;
+    padding:20px;
+    border-radius:12px;
+    box-shadow:0 2px 6px rgba(0,0,0,.1);
+}
+.single-comment{ border-bottom:1px solid #eee; padding:10px 0; }
+.single-comment:last-child{ border:none; }
+
+.single-comment{
+  padding:10px;
+  border-bottom:1px solid #ddd;
+}
+
+.replies{
+  margin-left:40px;
+  margin-top:5px;
+}
+
+.single-reply{
+  background:#f5f5f5;
+  padding:6px;
+  border-radius:6px;
+  margin-top:4px;
+}
+
+.reply-btn{
+  background:none;
+  border:none;
+  color:#065fd4;
+  cursor:pointer;
+  font-size:13px;
+}
+
+</style>
+</head>
+<body>
+<nav class="navbar bg-white shadow-sm px-4 sticky-top">
+  <a class="navbar-brand" href="index.html">MyTube</a>
+  <div>
+    <button class="btn btn-outline-primary me-2" onclick="goHome()">Home</button>
+    <button class="btn btn-danger" onclick="logout()">Logout</button>
+  </div>
+</nav>
+
+<div class="container mt-4 video-wrapper">
+    <video id="mainVideo" controls></video>
+    <h4 class="mt-3 fw-bold" id="videoTitle"></h4>
+    <p id="videoDescription"></p>
+    <p class="text-muted mb-1" id="videoUploader"></p>
+
+    <div class="d-flex align-items-center gap-2 mt-2 action-bar">
+        <button id="likeBtn" class="btn btn-outline-dark" onclick="likeVideo()">👍 0</button>
+        <button id="dislikeBtn" class="btn btn-outline-dark" onclick="dislikeVideo()">👎 0</button>
+        <button id="subscribeBtn" class="btn btn-danger" onclick="toggleSubscribe()">🔔 Subscribe</button>
+        <button id="joinBtnPage" class="btn btn-warning" onclick="joinMembership()" disabled>
+  ⭐ Join Membership
+</button>
+    </div>
+
+    <div class="comment-box mt-4">
+        <h5 class="fw-bold mb-3">Comments</h5>
+
+        <div class="input-group mb-3">
+            <input id="commentText" class="form-control" placeholder="Add a comment...">
+            <button class="btn btn-primary" onclick="addComment()">Post</button>
+        </div>
+
+        <div id="allComments"></div>
+    </div>
+</div>
+
+<div class="modal fade" id="loginRequiredModal">
+  <div class="modal-dialog modal-dialog-centered">
+    <div class="modal-content text-center p-4">
+      <h5 class="fw-bold">Login Required</h5>
+      <button class="btn btn-primary" onclick="goHome()">Go to Login</button>
+    </div>
+  </div>
+</div>
+
+<div class="modal fade" id="membershipModal">
+  <div class="modal-dialog modal-dialog-centered">
+    <div class="modal-content text-center p-4">
+      <h5 class="fw-bold">You are not a member</h5>
+      <p>This video is available only for channel members.</p>
+       <button id="joinBtnModal" class="btn btn-warning" onclick="joinMembership()" disabled>
+  ⭐ Join Membership
+</button>
+
+      <button class="btn btn-secondary mt-2" data-bs-dismiss="modal">Cancel</button>
+    </div>
+  </div>
+</div>
+
+<div class="modal fade" id="logoutModal">
+  <div class="modal-dialog modal-dialog-centered">
+    <div class="modal-content text-center p-4">
+      <h5 class="text-success fw-bold">Logout Successful</h5>
+      <button class="btn btn-primary mt-2" onclick="goHome()">OK</button>
+    </div>
+  </div>
+</div>
+
+<script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js"></script>
+<script src="https://checkout.razorpay.com/v1/checkout.js"></script>
+<script>
+const token = localStorage.getItem("token");
+const videoId = new URLSearchParams(window.location.search).get("id");
+const base = `http://127.0.0.1:8000/api/videos/video/${videoId}/`;
+
+let channelUsername = "";
+function loginPopup(){
+    new bootstrap.Modal(document.getElementById("loginRequiredModal")).show();
+}
+
+async function loadVideo() {
+    const mainVideoEl = document.getElementById("mainVideo");
+    const likeBtnEl = document.getElementById("likeBtn");
+    const dislikeBtnEl = document.getElementById("dislikeBtn");
+    const subscribeBtnEl = document.getElementById("subscribeBtn");
+    const joinBtnPage = document.getElementById("joinBtnPage");
+    const joinBtnModal = document.getElementById("joinBtnModal");
+
+    if (!token) {
+        alert("Please login to watch videos");
+        window.location.href = "login.html";
+        return;
+    }
+
+    const res = await fetch(base, {
+        headers: { Authorization: `Bearer ${token}` }
+    });
+    const d = await res.json();
+
+    const isUploader = d.uploaded_by === localStorage.getItem("username"); 
+    const canWatch = d.can_watch === true;
+
+    if (!canWatch && !isUploader) {
+        channelUsername = d.channel_username || d.uploaded_by;
+        console.log("CHANNEL USERNAME:", channelUsername);
+
+       if (joinBtnPage) joinBtnPage.disabled = false;
+       if (joinBtnModal) joinBtnModal.disabled = false;
+
+        mainVideoEl.style.display = "none";
+        likeBtnEl.style.display = "none";
+        dislikeBtnEl.style.display = "none";
+        subscribeBtnEl.style.display = "none";
+
+        videoTitle.innerText = "Members-only Video";
+        videoDescription.innerText = "This video is available only for channel members.";
+        videoUploader.innerText = "Uploaded by " + d.uploaded_by;
+
+        new bootstrap.Modal(document.getElementById("membershipModal")).show();
+        return;
+    }
+    // Members or public video
+    mainVideoEl.style.display = "block";
+    likeBtnEl.style.display = "inline-block";
+    dislikeBtnEl.style.display = "inline-block";
+    subscribeBtnEl.style.display = "inline-block";
+
+    mainVideoEl.src = d.video_url.startsWith("/") ? "http://127.0.0.1:8000" + d.video_url : d.video_url;
+    videoTitle.innerText = d.title;
+    videoDescription.innerText = d.description || "";
+    videoUploader.innerText = "Uploaded by " + d.uploaded_by;
+
+    likeBtnEl.innerHTML = `👍 ${d.likes}`;
+    dislikeBtnEl.innerHTML = `👎 ${d.dislikes}`;
+    likeBtnEl.className = d.liked ? "btn btn-primary" : "btn btn-outline-dark";
+    dislikeBtnEl.className = d.disliked ? "btn btn-primary" : "btn btn-outline-dark";
+
+    subscribeBtnEl.innerText = d.subscribed ? "Subscribed" : "Subscribe";
+    subscribeBtnEl.className = d.subscribed ? "btn btn-secondary" : "btn btn-danger";
+
+    if (joinBtnPage) joinBtnPage.disabled = false;
+    if (joinBtnModal) joinBtnModal.disabled = false;
+    loadComments();
+    increaseViewOnce();
+}
+function increaseViewOnce(){
+    const key = `viewed_video_${videoId}`;
+    if(!sessionStorage.getItem(key)){
+        fetch(base+"view/",{method:"POST"});
+        sessionStorage.setItem(key,"true");
+    }
+}
+
+async function likeVideo(){
+    if(!token) return loginPopup();
+
+    const res = await fetch(base+"like/",{
+        method:"POST",
+        headers:{ Authorization:`Bearer ${token}` }
+    });
+
+    const d = await res.json();
+
+    likeBtn.innerHTML = `👍 ${d.likes}`;
+    dislikeBtn.innerHTML = `👎 ${d.dislikes}`;
+
+    likeBtn.className = "btn btn-primary";
+    dislikeBtn.className = "btn btn-outline-dark";
+}
+async function dislikeVideo(){
+    if(!token) return loginPopup();
+
+    const res = await fetch(base+"dislike/",{
+        method:"POST",
+        headers:{ Authorization:`Bearer ${token}` }
+    });
+
+    const d = await res.json();
+
+    likeBtn.innerHTML = `👍 ${d.likes}`;
+    dislikeBtn.innerHTML = `👎 ${d.dislikes}`;
+
+    dislikeBtn.className = "btn btn-outline-dark";
+    likeBtn.className = "btn btn-primary";
+}
+
+async function toggleSubscribe(){
+    if(!token) return loginPopup();
+    const res = await fetch(
+        `http://127.0.0.1:8000/api/videos/channel/${channelUsername}/subscribe/`,
+        { method:"POST", headers:{Authorization:`Bearer ${token}`} }
+    );
+    const d = await res.json();
+    subscribeBtn.innerText =
+        d.message === "Subscribed" ? "Subscribed" : "Subscribe";
+
+    subscribeBtn.className =
+        d.message === "Subscribed"
+        ? "btn btn-secondary"
+        : "btn btn-danger";
+}
+
+function joinMembership() {
+
+    if (!channelUsername) {
+        alert("Channel not loaded yet. Please refresh.");
+        return;
+    }
+    fetch(
+        `http://127.0.0.1:8000/api/videos/membership/create/${channelUsername}/`,
+        {
+            method: "POST",
+            headers: {
+                "Authorization": "Bearer " + token
+            }
+        }
+    )
+    .then(res => res.json())
+    .then(data => {
+
+        const options = {
+            key: data.key,
+            amount: data.amount,
+            currency: "INR",
+            name: "Channel Membership",
+            description: "Join Membership",
+            order_id: data.order_id,
+
+            handler: function (response) {
+
+          fetch(
+        "http://127.0.0.1:8000/api/videos/membership/verify/",
+        {
+            method: "POST",
+            headers: {
+                "Content-Type": "application/json",
+                "Authorization": "Bearer " + token
+            },
+            body: JSON.stringify(response)
+        }
+    )
+    .then(res => res.json())
+    .then(data => {
+
+        if (data.status === "success") {
+            const modalEl = document.getElementById("membershipModal");
+            if (modalEl) {
+                bootstrap.Modal.getInstance(modalEl)?.hide();
+            }
+
+            loadVideo();
+
+        } else {
+            alert("Payment failed. Please try again.");
+        }
+    })
+    .catch(() => {
+        alert("Payment verification failed");
+    });
+       }
+        };
+
+        new Razorpay(options).open();
+    });
+}
+
+async function loadComments(){
+    const res = await fetch(base+"comments/");
+    const d = await res.json();
+
+    allComments.innerHTML = "";
+    d.comments.forEach(c=>{
+        allComments.innerHTML += `
+        <div class="single-comment">
+            <strong>${c.user}</strong>
+            <p class="mb-0">${c.text}</p>
+
+            <button class="reply-btn" onclick="showReplyBox(${c.id})">
+                Reply
+            </button>
+
+            <div id="reply-box-${c.id}" class="reply-box" style="display:none">
+                <input type="text" id="reply-text-${c.id}" placeholder="Write reply...">
+                <button onclick="addReply(${c.id})">Send</button>
+            </div>
+
+            <div class="replies">
+                ${c.replies.map(r=>`
+                    <div class="single-reply">
+                        <strong>${r.user}</strong>
+                        <p>${r.text}</p>
+                    </div>
+                `).join("")}
+            </div>
+        </div>`;
+    });
+}
+function showReplyBox(id){
+    const box = document.getElementById("reply-box-"+id);
+    box.style.display = box.style.display === "none" ? "block" : "none";
+}
+async function addComment(){
+    if(!token) return loginPopup();
+
+    const text = commentText.value.trim();
+    if(!text) return;
+
+    await fetch(base+"comment/",{
+        method:"POST",
+        headers:{
+            "Content-Type":"application/json",
+            Authorization:`Bearer ${token}`
+        },
+        body:JSON.stringify({text})
+    });
+
+    commentText.value="";
+    loadComments();
+}
+async function addReply(commentId){
+    if(!token) return loginPopup();
+
+    const input = document.getElementById("reply-text-"+commentId);
+    const text = input.value.trim();
+    if(!text) return;
+
+    await fetch(base+"comment/",{
+        method:"POST",
+        headers:{
+            "Content-Type":"application/json",
+            Authorization:`Bearer ${token}`
+        },
+        body:JSON.stringify({
+            text: text,
+            parent: commentId  
+        })
+    });
+
+    input.value="";
+    loadComments();
+}
+function logout(){
+    localStorage.removeItem("token");
+    new bootstrap.Modal(document.getElementById("logoutModal")).show();
+}
+function goHome(){ window.location.href="index.html"; }
+loadVideo();
+</script>
+</body>
+</html>

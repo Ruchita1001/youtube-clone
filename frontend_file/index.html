@@ -1,0 +1,260 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <link rel="icon" href="data:,">
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>YouTube Clone</title>
+
+<link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet">
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.css">
+<style>
+body{
+  background:#f9f9f9;
+  font-family:"Segoe UI",sans-serif;
+}
+
+/* NAVBAR */
+.navbar{ background:#fff; }
+.navbar-brand{
+  font-weight:800;
+  font-size:20px;
+  color:#ff0000!important;
+}
+
+/* VIDEO CARD */
+.video-card{
+  border:none;
+  border-radius:16px;
+  overflow:hidden;
+  transition:.25s;
+}
+.video-card:hover{
+  transform:translateY(-4px);
+  box-shadow:0 10px 25px rgba(0,0,0,.12);
+}
+.video-thumb{
+  height:200px;
+  width:100%;
+  object-fit:cover;
+  cursor:pointer;
+}
+.video-info h6{ font-weight:600; font-size:15px; }
+.video-info p{ font-size:13px; margin-bottom:4px; }
+
+.action-btn{
+  font-size:13px;
+  padding:4px 10px;
+  border-radius:20px;
+}
+
+.modal-content{ border-radius:16px; }
+</style>
+</head>
+<body>
+<nav class="navbar shadow-sm sticky-top px-4 py-2">
+  <a class="navbar-brand" href="index.html">▶ YouTube Clone</a>
+  <div class="flex-grow-1 d-flex justify-content-center">
+    <input
+      type="text"
+      id="searchInput"
+      class="form-control w-50"
+      placeholder="Search..."
+      onkeyup="searchVideos()"
+      style="border-radius:20px"> 
+  </div>
+  <div id="navLinks"  class="ms-3"></div>
+</nav>
+
+<div class="container mt-4">
+  <div class="row" id="videoFeed"></div>
+</div>
+
+<div class="modal fade" id="loginRequiredModal">
+  <div class="modal-dialog modal-dialog-centered">
+    <div class="modal-content text-center p-4">
+      <h5 class="fw-bold">Login Required</h5>
+      <p class="text-muted small">Please login to continue</p>
+      <button class="btn btn-primary" onclick="location.href='login.html'">Login</button>
+    </div>
+  </div>
+</div>
+
+<div class="modal fade" id="logoutModal">
+  <div class="modal-dialog modal-dialog-centered">
+    <div class="modal-content text-center p-4">
+      <h5 class="fw-bold text-success">Logout Successful</h5>
+      <button class="btn btn-dark mt-2" onclick="location.href='index.html'">OK</button>
+    </div>
+  </div>
+</div>
+
+<script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js"></script>
+
+<script>
+let allVideos = [];
+const API = "http://127.0.0.1:8000/api/videos/list_all/";
+let token = localStorage.getItem("token");
+
+function renderNavbar(){
+  const nav = document.getElementById("navLinks");
+  if(token){
+    nav.innerHTML = `
+      <button class="btn btn-outline-primary me-2"
+        onclick="location.href='profile.html'">Profile</button>
+      <button class="btn btn-danger" onclick="logout()">Logout</button>
+    `;
+  }else{
+    nav.innerHTML = `
+      <button class="btn btn-outline-primary me-2"
+        onclick="location.href='login.html'">Login</button>
+      <button class="btn btn-primary"
+        onclick="location.href='register.html'">Register</button>
+    `;
+  }
+}
+
+function logout(){
+  localStorage.removeItem("token");
+  token = null;
+  new bootstrap.Modal(
+    document.getElementById("logoutModal")
+  ).show();
+}
+
+function loginPopup(){
+  new bootstrap.Modal(
+    document.getElementById("loginRequiredModal")
+  ).show();
+}
+
+async function loadVideos(){
+  const res = await fetch(API,{
+    headers: token ? {
+      Authorization: "Bearer " + token
+    } : {}
+  });
+  const data = await res.json();
+  allVideos = data.videos;
+  renderVideos(allVideos);
+
+  const feed = document.getElementById("videoFeed");
+  feed.innerHTML = "";
+
+  data.videos.forEach(v=>{
+    let isMemberOnly = v.access_type === "members";
+    feed.innerHTML += `
+    <div class="col-lg-4 col-md-6 mb-4">
+      <div class="card video-card position-relative">
+
+        <img src="${v.thumbnail_url}" class="video-thumb"
+         onclick="${token ? `openVideo(${v.id})` : 'loginPopup()'}">
+
+        ${isMemberOnly ? `
+        <span style="
+          position:absolute;
+          top:10px;
+          left:10px;
+          background:#000;
+          color:#fff;
+          padding:4px 8px;
+          font-size:12px;
+          border-radius:6px;
+        ">🔒 Members</span>` : ""}
+
+        <div class="p-3 video-info">
+          <h6 class="mb-1"><b>${v.title}</b></h6>
+          <h7 class="mb-1"><small>${v.description}</small></h7>
+          <p class="text-muted">Uploaded by: ${v.uploaded_by}</p>
+          <p class="text-muted small">${v.views || 0} views</p>
+
+          <div class="d-flex gap-2 mt-2 flex-wrap">
+            <button class="btn btn-sm btn-outline-dark action-btn"
+              onclick="${token ? '' : 'loginPopup()'}">
+              👍 ${v.likes}
+            </button>
+
+            <button class="btn btn-sm btn-outline-dark action-btn"
+              onclick="${token ? '' : 'loginPopup()'}">
+              👎 ${v.dislikes || 0}
+            </button>
+
+            <button class="btn btn-sm btn-outline-dark action-btn"
+              onclick="${token ? '' : 'loginPopup()'}">
+              💬 ${v.comments || 0}
+            </button>
+
+            <button class="btn btn-sm btn-outline-danger action-btn"
+              onclick="${token ? '' : 'loginPopup()'}">
+              🔔 Subscribe
+            </button>
+            ${isMemberOnly ? `
+            <button class="btn btn-sm btn-warning action-btn"
+             onclick="joinMembership('${v.uploaded_by_username}')">
+           Join Membership
+            </button>
+          ` : ""}
+          </div>
+        </div>
+      </div>
+    </div>`;
+  });
+}
+
+function openVideo(id){
+  location.href = `video.html?id=${id}`;
+}
+
+renderNavbar();
+loadVideos();
+function renderVideos(videos){
+  const feed = document.getElementById("videoFeed");
+  feed.innerHTML = "";
+
+  videos.forEach(v=>{
+    let isMemberOnly = v.access_type === "members";
+
+    feed.innerHTML += `
+    <div class="col-lg-4 col-md-6 mb-4">
+      <div class="card video-card position-relative">
+
+        <img src="${v.thumbnail_url}" class="video-thumb"
+         onclick="${token ? `openVideo(${v.id})` : 'loginPopup()'}">
+
+        ${isMemberOnly ? `
+        <span style="
+          position:absolute;
+          top:10px;
+          left:10px;
+          background:#000;
+          color:#fff;
+          padding:4px 8px;
+          font-size:12px;
+          border-radius:6px;
+        ">🔒 Members</span>` : ""}
+
+        <div class="p-3 video-info">
+          <h6><b>${v.title}</b></h6>
+          <p class="small">${v.description || ""}</p>
+          <p class="text-muted small">Channel: ${v.uploaded_by}</p>
+          <p class="text-muted small">${v.views || 0} views</p>
+        </div>
+      </div>
+    </div>`;
+  });
+}
+
+function searchVideos(){
+  const q = document.getElementById("searchInput").value.toLowerCase();
+
+  const filtered = allVideos.filter(v =>
+    v.title.toLowerCase().includes(q) ||
+    (v.description && v.description.toLowerCase().includes(q)) ||
+    v.uploaded_by.toLowerCase().includes(q)
+  );
+
+  renderVideos(filtered);
+}
+</script>
+</body>
+</html>
