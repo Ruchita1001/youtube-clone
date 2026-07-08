@@ -25,7 +25,7 @@ A YouTube-inspired web application built using Django. Users can upload videos, 
 ## How to Run
 
 ```bash
-git clone <repository-link>
+git clone https://github.com/Ruchita1001/youtubeclone.git
 
 cd youtubeclone
 
